@@ -1,0 +1,27 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function owner(uid) { return request.auth != null && request.auth.uid == uid; }
+    function validText() {
+      let d = request.resource.data;
+      return d.displayName is string && d.displayName.size() > 0 && d.displayName.size() <= 50
+        && d.bio is string && d.bio.size() <= 200;
+    }
+    match /users/{uid} {
+      allow get: if owner(uid);
+      allow create: if owner(uid) && validText()
+        && request.resource.data.keys().hasOnly(['uid','email','displayName','photoURL','bio','role','status','createdAt','updatedAt','lastLoginAt'])
+        && request.resource.data.uid == uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.role == 'customer'
+        && request.resource.data.status == 'active';
+      allow update: if owner(uid) && validText()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName','bio','updatedAt','lastLoginAt']);
+    }
+    match /categories/{id} { allow read: if resource.data.active == true; }
+    match /roblox_rates/{id} { allow read: if resource.data.active == true; }
+    match /payment_methods/{id} { allow read: if resource.data.active == true; }
+    match /orders/{id} { allow read: if request.auth != null && resource.data.uid == request.auth.uid; }
+    // Everything else is denied. Admin writes go through the Worker (later phase).
+  }
+}
